@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inteligentny Korektor Prezentacji</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; }
+        .container-max { max-width: 980px; }
+        .dash { border: 2px dashed #CBD5E1; }
+        .shadow-soft { box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+        .btn-primary { background:#334155; }
+        .btn-primary:hover { background:#111827; }
+        .btn-accent { background:#3b82f6; }
+        .btn-accent:hover { background:#2563eb; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+
+<!-- MAIN VIEW -->
+<div id="main-view" class="py-10">
+  <div class="mx-auto container-max px-5">
+    <div class="bg-white rounded-2xl p-8 shadow-soft">
+      <h1 class="text-3xl font-bold mb-2">Inteligentny Korektor Prezentacji</h1>
+      <p class="text-gray-600 mb-6">Wgraj plik <span class="font-mono">.zip</span> z prezentacją HTML (np. z platformy Slides.com), aby ją wyświetlić i sprawdzić pod kątem błędów.</p>
+
+      <label for="file-input" class="block dash rounded-xl p-10 cursor-pointer hover:bg-gray-50 transition text-center">
+        <input id="file-input" type="file" accept=".zip" class="hidden">
+        <div class="text-6xl text-blue-500 mb-4"><i class="fa-solid fa-file-zipper"></i></div>
+        <div class="text-gray-700 font-medium">Kliknij, aby wybrać plik .zip</div>
+        <div id="file-name" class="text-gray-400 text-sm mt-1"></div>
+      </label>
+
+      <div class="mt-6">
+        <button id="manage-api-key-main" class="w-full btn-primary text-white py-3 rounded-xl font-semibold"><i class="fa-solid fa-key mr-2"></i>Zarządzaj Kluczem API</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PRESENTATION VIEW -->
+<div id="presentation-view" class="hidden">
+  <div class="mx-auto container-max px-5 py-6">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-3">
+        <button id="back-to-main" class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300"><i class="fa-solid fa-arrow-left"></i></button>
+        <h2 id="presentation-title" class="text-xl font-semibold">Prezentacja</h2>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="prev-slide-btn" class="px-3 py-2 rounded-lg bg-gray-200 hover:bg-gray-300"><i class="fa-solid fa-chevron-left"></i></button>
+        <span id="slide-counter" class="text-sm text-gray-600 w-24 text-center">—</span>
+        <button id="next-slide-btn" class="px-3 py-2 rounded-lg bg-gray-200 hover:bg-gray-300"><i class="fa-solid fa-chevron-right"></i></button>
+        <button id="show-report-btn" class="hidden ml-3 px-4 py-2 rounded-lg btn-accent text-white font-semibold"><i class="fa-solid fa-clipboard-list mr-2"></i>Raport</button>
+      </div>
+    </div>
+
+    <div class="rounded-2xl overflow-hidden bg-white shadow-soft">
+      <iframe id="presentation-iframe" class="w-full" style="height: 70vh; border:0;"></iframe>
+    </div>
+
+    <div class="mt-6 flex items-center justify-between">
+      <div class="flex items-center gap-3 text-gray-600">
+        <div id="loading-spinner" class="hidden animate-spin"><i class="fa-solid fa-circle-notch"></i></div>
+        <div id="progress-text" class="text-sm"></div>
+      </div>
+      <button id="check-presentation-btn" class="px-5 py-3 rounded-xl btn-accent text-white font-semibold"><i class="fa-solid fa-check-double mr-2"></i>Sprawdź Prezentację</button>
+    </div>
+  </div>
+</div>
+
+<!-- API KEY MODAL -->
+<div id="api-key-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+  <div class="bg-white w-[560px] max-w-[92vw] rounded-2xl p-6 shadow-xl">
+    <h3 class="text-xl font-semibold mb-2">Klucz API Gemini</h3>
+    <p class="text-gray-600 mb-4">Wklej swój klucz API (Google Generative Language). Zostanie zapisany lokalnie w Twojej przeglądarce.</p>
+    <input id="api-key-input" type="password" placeholder="AIza..." class="w-full border rounded-lg px-4 py-3 mb-4"/>
+    <div class="flex justify-end gap-2">
+      <button id="cancel-api-key" class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300">Anuluj</button>
+      <button id="save-api-key" class="px-4 py-2 rounded-lg btn-primary text-white">Zapisz</button>
+    </div>
+  </div>
+</div>
+
+<!-- ALERT MODAL -->
+<div id="alert-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+  <div class="bg-white w-[520px] max-w-[92vw] rounded-2xl p-6 shadow-xl">
+    <h3 id="alert-title" class="text-xl font-semibold mb-2">Komunikat</h3>
+    <p id="alert-message" class="text-gray-700 mb-6">Treść</p>
+    <div class="text-right"><button id="alert-ok-btn" class="px-4 py-2 rounded-lg btn-primary text-white">OK</button></div>
+  </div>
+</div>
+
+<!-- REPORT MODAL -->
+<div id="report-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+  <div class="bg-white w-[900px] max-w-[96vw] rounded-2xl p-6 shadow-xl">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-xl font-semibold">Raport błędów</h3>
+      <button id="close-report-btn" class="px-3 py-2 rounded-lg bg-gray-200 hover:bg-gray-300"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="report-assessment" class="mb-4"></div>
+    <ul id="report-errors-list" class="space-y-3 max-h-[60vh] overflow-auto pr-2"></ul>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    // DOMs
+    const mainView = document.getElementById('main-view');
+    const presentationView = document.getElementById('presentation-view');
+    const fileInput = document.getElementById('file-input');
+    const fileNameDisplay = document.getElementById('file-name');
+    const presentationIframe = document.getElementById('presentation-iframe');
+    const prevSlideBtn = document.getElementById('prev-slide-btn');
+    const nextSlideBtn = document.getElementById('next-slide-btn');
+    const slideCounter = document.getElementById('slide-counter');
+    const checkPresentationBtn = document.getElementById('check-presentation-btn');
+    const loadingSpinner = document.getElementById('loading-spinner');
+    const progressText = document.getElementById('progress-text');
+    const presentationTitle = document.getElementById('presentation-title');
+    const backToMainBtn = document.getElementById('back-to-main');
+    const apiKeyModal = document.getElementById('api-key-modal');
+    const manageApiKeyMainBtn = document.getElementById('manage-api-key-main');
+    const manageApiKeyViewerBtn = document.getElementById('manage-api-key-viewer');
+    const saveApiKeyBtn = document.getElementById('save-api-key');
+    const cancelApiKeyBtn = document.getElementById('cancel-api-key');
+    const apiKeyInput = document.getElementById('api-key-input');
+    const alertModal = document.getElementById('alert-modal');
+    const alertTitle = document.getElementById('alert-title');
+    const alertMessage = document.getElementById('alert-message');
+    const alertOkBtn = document.getElementById('alert-ok-btn');
+    const reportModal = document.getElementById('report-modal');
+    const closeReportBtn = document.getElementById('close-report-btn');
+    const reportAssessment = document.getElementById('report-assessment');
+    const reportErrorsList = document.getElementById('report-errors-list');
+    const showReportBtn = document.getElementById('show-report-btn');
+
+    let apiKey = localStorage.getItem('gemini-api-key');
+    let allDetectedErrors = [];
+    let hasBeenChecked = false;
+
+    // Unicode normalizer (NFC) + porządki
+    const norm = (s) => String(s || '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/[„”«»]/g, '"')
+      .replace(/[’]/g, "'")
+      .replace(/[–—]/g, '-')
+      .trim()
+      .toLowerCase()
+      .normalize('NFC');
+
+    // UI helpers
+    function showAlert(title, message) {
+      alertTitle.textContent = title; alertMessage.textContent = message; alertModal.classList.remove('hidden');
+    }
+    function showApiKeyModal() {
+      apiKeyInput.value = apiKey || ''; apiKeyModal.classList.remove('hidden');
+    }
+    function hideApiKeyModal() { apiKeyModal.classList.add('hidden'); }
+
+    function resetApp() {
+      mainView.classList.remove('hidden');
+      presentationView.classList.add('hidden');
+      presentationIframe.srcdoc = '';
+      fileInput.value = '';
+      fileNameDisplay.textContent = '';
+      progressText.textContent = '';
+      loadingSpinner.classList.add('hidden');
+      allDetectedErrors = [];
+      hasBeenChecked = false;
+      checkPresentationBtn.innerHTML = '<i class="fas fa-check-double mr-2"></i>Sprawdź Prezentację';
+      showReportBtn.classList.add('hidden');
+    }
+
+    // Listeners
+    alertOkBtn.addEventListener('click', () => alertModal.classList.add('hidden'));
+    fileInput.addEventListener('change', (event) => { const file = event.target.files[0]; if (file) handleFile(file); });
+    backToMainBtn.addEventListener('click', resetApp);
+    manageApiKeyMainBtn.addEventListener('click', showApiKeyModal);
+    saveApiKeyBtn.addEventListener('click', () => { const newApiKey = apiKeyInput.value.trim(); if (newApiKey) { apiKey = newApiKey; localStorage.setItem('gemini-api-key', apiKey); hideApiKeyModal(); } else { showAlert('Błąd', 'Klucz API nie może być pusty.'); } });
+    cancelApiKeyBtn.addEventListener('click', hideApiKeyModal);
+
+    const postToIframe = (message) => presentationIframe.contentWindow.postMessage(message, '*');
+    prevSlideBtn.addEventListener('click', () => postToIframe({ command: 'prev' }));
+    nextSlideBtn.addEventListener('click', () => postToIframe({ command: 'next' }));
+    closeReportBtn.addEventListener('click', () => reportModal.classList.add('hidden'));
+    showReportBtn.addEventListener('click', () => reportModal.classList.remove('hidden'));
+
+    window.addEventListener('message', (event) => {
+      const data = event.data || {};
+      if (data.type === 'revealState') {
+        slideCounter.textContent = `Slajd ${data.h+1}${data.v>0?'.'+(data.v+1):''}`;
+      }
+    });
+
+    async function handleFile(file) {
+      try {
+        fileNameDisplay.textContent = file.name;
+        // unzip
+        const { default: JSZip } = await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+        const zip = await JSZip.loadAsync(file);
+        const files = Object.keys(zip.files);
+        const assetEntries = {};
+
+        // read assets into memory
+        for (const path of files) {
+          const entry = zip.files[path];
+          if (entry.dir) continue;
+          const ext = path.split('.').pop().toLowerCase();
+          if ([ 'html', 'htm', 'css', 'js' ].includes(ext)) {
+            assetEntries[path] = { type: 'text', content: await entry.async('string') };
+          } else if ([ 'png','jpg','jpeg','gif','svg','webp','woff','woff2','ttf','otf','eot','mp4','webm','mp3' ].includes(ext)) {
+            assetEntries[path] = { type: 'base64', content: await entry.async('base64') };
+          }
+        }
+
+        // find main HTML
+        const htmlPath = Object.keys(assetEntries).find(p => /index\.html$|presentation.*\.html$|\.html$/i.test(p));
+        if (!htmlPath) { showAlert('Błąd pliku', 'Nie znaleziono głównego pliku HTML w archiwum .zip.'); resetApp(); return; }
+
+        let html = assetEntries[htmlPath].content;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        presentationTitle.textContent = doc.querySelector('title')?.textContent || 'Prezentacja bez tytułu';
+
+        // inline CSS referenced by <link>
+        const inlinePromises = [];
+        doc.querySelectorAll('link[rel="stylesheet"]').forEach(link => {
+          const path = link.getAttribute('href');
+          if (assetEntries[path] && assetEntries[path].type === 'text') {
+            const p = (async () => {
+              let css = assetEntries[path].content;
+              // resolve url() inside CSS to data: URIs if inside zip
+              const urlRegex = /url\((['"]?)(?!data:)(.*?)\1\)/g;
+              const cssFolder = path.substring(0, path.lastIndexOf('/'));
+              const matches = Array.from(css.matchAll(urlRegex));
+              for (const m of matches) {
+                const rawUrl = m[2];
+                let resourcePath = rawUrl;
+                if (!rawUrl.startsWith('/') && cssFolder) {
+                  const parts = (cssFolder + '/' + rawUrl).split('/');
+                  const normParts = [];
+                  for (const part of parts) {
+                    if (part === '.' || part === '') continue;
+                    if (part === '..') normParts.pop(); else normParts.push(part);
+                  }
+                  resourcePath = normParts.join('/');
+                }
+                if (assetEntries[resourcePath] && assetEntries[resourcePath].type === 'base64') {
+                  const ext = resourcePath.split('.').pop().toLowerCase();
+                  const mime = ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',svg:'image/svg+xml',webp:'image/webp',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',otf:'font/otf',eot:'application/vnd.ms-fontobject'})[ext] || 'application/octet-stream';
+                  css = css.replace(m[0], `url(data:${mime};base64,${assetEntries[resourcePath].content})`);
+                }
+              }
+              const style = doc.createElement('style'); style.textContent = css; link.replaceWith(style);
+            })();
+            inlinePromises.push(p);
+          }
+        });
+        await Promise.all(inlinePromises);
+
+        // inject comms script for Reveal
+        const commsScript = doc.createElement('script');
+        commsScript.textContent = getIframeScript();
+        doc.body.appendChild(commsScript);
+
+        presentationIframe.srcdoc = doc.documentElement.outerHTML;
+        mainView.classList.add('hidden');
+        presentationView.classList.remove('hidden');
+      } catch (e) {
+        console.error(e);
+        showAlert('Błąd przetwarzania', 'Wystąpił błąd podczas odczytu pliku .zip.');
+        resetApp();
+      }
+    }
+
+    async function checkPresentation() {
+      loadingSpinner.classList.remove('hidden');
+      checkPresentationBtn.disabled = true;
+      progressText.textContent = 'Pobieranie tekstu ze slajdów...';
+      allDetectedErrors = [];
+
+      postToIframe({ command: 'getallslides' });
+      const allSlidesText = await new Promise(resolve => {
+        const listener = (event) => {
+          if (event.data.type === 'allSlidesText') {
+            window.removeEventListener('message', listener);
+            resolve(event.data.slides);
+          }
+        };
+        window.addEventListener('message', listener);
+      });
+
+      if (!apiKey) { showAlert('Brak klucza API', 'Kliknij „Zarządzaj Kluczem API” i wklej swój klucz.'); loadingSpinner.classList.add('hidden'); checkPresentationBtn.disabled = false; return; }
+
+      // Chunk slides (safety)
+      const chunkSize = 10;
+      for (let i = 0; i < allSlidesText.length; i += chunkSize) {
+        const chunk = allSlidesText.slice(i, i + chunkSize);
+        progressText.textContent = `Analiza slajdów ${i+1}-${Math.min(i+chunkSize, allSlidesText.length)}...`;
+        const result = await callGeminiAPI(chunk);
+        allDetectedErrors.push(...result);
+      }
+
+      loadingSpinner.classList.add('hidden');
+      checkPresentationBtn.disabled = false;
+      checkPresentationBtn.innerHTML = '<i class="fas fa-clipboard-list mr-2"></i>Pokaż Raport';
+      showReportBtn.classList.remove('hidden');
+
+      generateAndShowReport();
+    }
+    checkPresentationBtn.addEventListener('click', () => {
+      if (!hasBeenChecked) { hasBeenChecked = true; checkPresentation(); } else { reportModal.classList.remove('hidden'); }
+    });
+
+    function generateAndShowReport() {
+      let flatErrorList = allDetectedErrors
+        .flatMap(slide => slide.errors ? slide.errors.map(error => ({ slideId: slide.slideId, ...error })) : [])
+        .filter(e => norm(e.original) !== norm(e.correction));
+      // dedupe
+      { const _seen = new Set(); flatErrorList = flatErrorList.filter(e => { const k = `${e.slideId}::${norm(e.original)}::${norm(e.correction)}`; if (_seen.has(k)) return false; _seen.add(k); return true; }); }
+
+      if (flatErrorList.length === 0) {
+        reportAssessment.innerHTML = '<p class="text-green-600 font-semibold">Świetna robota! Analiza nie wykryła żadnych błędów.</p>';
+        reportErrorsList.innerHTML = '<li class="text-gray-500 text-center">Brak błędów do wyświetlenia.</li>';
+        reportModal.classList.remove('hidden');
+        return;
+      }
+
+      const errorCounts = flatErrorList.reduce((acc, e) => { const t = e.type || 'inny'; acc[t] = (acc[t] || 0) + 1; return acc; }, {});
+      reportAssessment.innerHTML = `
+        <div class="grid grid-cols-3 gap-4 text-center">
+          <div><p class="text-2xl font-bold text-red-500">${errorCounts['ortograficzny'] || 0}</p><p class="text-sm text-gray-500">Błędy ortograficzne</p></div>
+          <div><p class="text-2xl font-bold text-yellow-500">${errorCounts['interpunkcyjny'] || 0}</p><p class="text-sm text-gray-500">Błędy interpunkcyjne</p></div>
+          <div><p class="text-2xl font-bold text-gray-500">${errorCounts['inny'] || 0}</p><p class="text-sm text-gray-500">Inne błędy zapisu</p></div>
+        </div>`;
+
+      reportErrorsList.innerHTML = '';
+      flatErrorList.forEach((error) => {
+        const [_, h, v] = error.slideId.split('_');
+        const slideNumber = `${parseInt(h) + 1}${v > 0 ? '.' + (parseInt(v) + 1) : ''}`;
+        const li = document.createElement('li');
+        li.className = 'border rounded-lg p-3';
+        li.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-sm text-gray-500">Slajd ${slideNumber}</div>
+              <div class="mt-1 text-sm"><span class="font-semibold text-red-600">Błąd:</span> ${escapeHtml(error.original)}</div>
+              <div class="mt-1 text-sm"><span class="font-semibold text-blue-600">Sugestia:</span> ${escapeHtml(error.correction)}</div>
+              <div class="mt-1 text-sm text-gray-600">${escapeHtml(error.explanation || '')}</div>
+            </div>
+            <div class="flex flex-col gap-2 shrink-0">
+              <button class="reject-btn px-3 py-2 rounded bg-gray-100 hover:bg-gray-200 text-sm">Odrzuć</button>
+              <button class="goto-btn px-3 py-2 rounded btn-accent text-white text-sm">Pokaż slajd</button>
+            </div>
+          </div>`;
+        reportErrorsList.appendChild(li);
+      });
+
+      reportModal.classList.remove('hidden');
+
+      reportErrorsList.addEventListener('click', (e) => {
+        if (e.target.closest('.reject-btn')) {
+          const idx = Array.from(reportErrorsList.children).indexOf(e.target.closest('li'));
+          const error = flatErrorList[idx];
+          postToIframe({ command: 'removeError', error });
+          reportErrorsList.children[idx].remove();
+          flatErrorList.splice(idx,1);
+          if (reportErrorsList.children.length === 0) {
+            reportAssessment.innerHTML = '<p class="text-green-600 font-semibold">Wszystkie błędy zostały odrzucone.</p>';
+            reportErrorsList.innerHTML = '<li class="text-gray-500 text-center">Brak błędów do wyświetlenia.</li>';
+          }
+        } else if (e.target.closest('.goto-btn')) {
+          const idx = Array.from(reportErrorsList.children).indexOf(e.target.closest('li'));
+          const error = flatErrorList[idx];
+          const [_, h, v] = error.slideId.split('_');
+          postToIframe({ command: 'goToSlide', h: parseInt(h), v: parseInt(v) });
+          reportModal.classList.add('hidden');
+        }
+      }, { once: true });
+    }
+
+    async function callGeminiAPI(slideChunk, customPrompt = null) {
+      const prompt = customPrompt || `Jesteś ekspertem-korektorem języka polskiego. Twoim zadaniem jest wykrywanie realnych błędów językowych i literówek w tekście slajdów. Zwróć TYLKO błędy, bez komentarzy ogólnych. Każdy błąd ma mieć: original (fragment błędny), correction (poprawka), explanation (krótkie wyjaśnienie), type ("ortograficzny" | "interpunkcyjny" | "inny"). Nie proponuj reformulacji zdań, stylu, synonimów ani ulepszeń. Zignoruj całkowicie interpunkcję w krótkich frazach/nagłówkach oraz różnice w wielkości liter. Dziel duże błędy na minimalne jednostki (np. pojedyncze słowo). Zwróć poprawny JSON: [{"slideId":"slide_H_V","errors":[{"original":"tekst","correction":"tekst","explanation":"wyjaśnienie","type":"ortograficzny"}]}]. Jeśli "correction" jest takie samo jak "original", nie zwracaj tego błędu. Nie zgłaszaj błędów, jeśli różnica dotyczy wyłącznie normalizacji Unicode (NFC vs NFD), rodzaju cudzysłowów/apostrofu, rodzaju łącznika (– — -) lub białych znaków; porównuj po normalizacji do NFC. Teksty do analizy: ${JSON.stringify(slideChunk)}`;
+
+      const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + apiKey;
+      const payload = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } };
+
+      const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!response.ok) throw new Error('API error ' + response.status);
+      const data = await response.json();
+
+      let text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+      try { return JSON.parse(text); } catch { return []; }
+    }
+
+    function getIframeScript() {
+      return `
+        document.addEventListener('DOMContentLoaded', () => {
+          const postState = () => {
+            const state = Reveal.getState();
+            window.parent.postMessage({ type: 'revealState', h: state.indexh, v: state.indexv }, '*');
+          };
+          Reveal.on('ready', postState);
+          Reveal.on('slidechanged', postState);
+
+          function cleanText(text) { return (text || '').replace(/\u00A0/g,' ').replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/\{[^{}]+\}/g,' ').replace(/\s+/g,' ').trim().normalize('NFC'); }
+          function norm(s) { return String(s||'').replace(/\u00A0/g,' ').replace(/[\u200B-\u200D\uFEFF]/g,'').trim().toLowerCase().normalize('NFC'); }
+          function escapeRegExp(string) { return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+          function removeErrorHighlight(error) {
+            const [_, h, v] = error.slideId.split('_');
+            const slide = Reveal.getSlide(parseInt(h), parseInt(v));
+            if (!slide) return;
+            const tooltips = slide.querySelectorAll('.error-tooltip');
+            tooltips.forEach(tooltip => {
+              if (norm(tooltip.textContent) === norm(error.original)) {
+                const parent = tooltip.parentNode;
+                parent.replaceChild(document.createTextNode(error.original), tooltip);
+              }
+            });
+          }
+
+          function applyErrorsToSlides(results) {
+            const style = document.createElement('style');
+            style.innerHTML = '.error-tooltip { position: relative; display: inline-block; border-bottom: 2px solid #ef4444; cursor: pointer; }' +
+              '.error-tooltip .tooltip-text { visibility: hidden; opacity: 0; transition: opacity .15s ease; position: absolute; left: 0; top: 100%; z-index: 1000; min-width: 260px; background: #111827; color: #e5e7eb; padding: 10px 12px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,.2); margin-top: 6px; }' +
+              '.error-tooltip:hover .tooltip-text { visibility: visible; opacity: 1; }' +
+              '.error-tooltip-text-title { font-weight: 600; color: #f87171; margin-bottom: 4px; }' +
+              '.error-tooltip-text-suggestion { font-weight: 600; color: #60a5fa; margin-top: 8px; }';
+            document.head.appendChild(style);
+
+            results.forEach(result => {
+              const [_, h, v] = result.slideId.split('_');
+              const slide = Reveal.getSlide(parseInt(h), parseInt(v));
+              if (slide && result.errors && result.errors.length > 0) {
+                result.errors.forEach(error => {
+                  if (error.original === error.correction) return;
+                  const originalText = error.original;
+                  const explanation = error.explanation.replace(/\"/g, '&quot;');
+                  const correction = error.correction.replace(/\"/g, '&quot;');
+                  const tooltipHtml = '<span class="error-tooltip">' + originalText + '<span class="tooltip-text">' + '<div class="error-tooltip-text-title">Błąd</div>' + '<div class="error-tooltip-text-detail">' + explanation + '</div>' + '<div class="error-tooltip-text-suggestion">Poprawka: ' + correction + '</div>' + '</span></span>';
+                  const re1 = new RegExp(escapeRegExp(originalText), 'g');
+                  const re2 = new RegExp(escapeRegExp(originalText.normalize('NFD')), 'g');
+
+                  const walkAndReplace = (node) => {
+                    if (node.nodeType === 3) {
+                      const text = node.nodeValue;
+                      if (re1.test(text) || re2.test(text)) {
+                        const span = document.createElement('span');
+                        span.innerHTML = text.replace(re1, tooltipHtml).replace(re2, tooltipHtml);
+                        if (node.parentNode) node.parentNode.replaceChild(span, node);
+                      }
+                    } else if (node.nodeType === 1 && !['SCRIPT','STYLE','SPAN'].includes(node.nodeName)) {
+                      Array.from(node.childNodes).forEach(walkAndReplace);
+                    }
+                  };
+                  walkAndReplace(slide);
+                });
+              }
+            });
+          }
+
+          window.addEventListener('message', (event) => {
+            const { command, errors, h, v, error } = event.data;
+            if (command === 'next') Reveal.next();
+            if (command === 'prev') Reveal.prev();
+            if (command === 'goToSlide') Reveal.slide(h, v);
+            if (command === 'getallslides') {
+              const allSlidesText = [];
+              Reveal.getSlides().forEach((slide, h_idx) => {
+                const verticalSlides = slide.querySelectorAll('section');
+                if (verticalSlides.length > 0) {
+                  verticalSlides.forEach((vslide, v_idx) => allSlidesText.push({ slideId: 'slide_'+h_idx+'_'+v_idx, text: cleanText(vslide.innerText) }));
+                } else {
+                  allSlidesText.push({ slideId: 'slide_'+h_idx+'_0', text: cleanText(slide.innerText) });
+                }
+              });
+              window.parent.postMessage({ type: 'allSlidesText', slides: allSlidesText }, '*');
+            }
+            if (command === 'applyerrors') applyErrorsToSlides(errors);
+            if (command === 'removeError') removeErrorHighlight(error);
+          });
+        });
+      `;
+    }
+
+    function escapeHtml(unsafe) { return String(unsafe || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;"); }
+
+    // Attach secondary API key button inside viewer (after iframe loads)
+    presentationIframe.addEventListener('load', () => {
+      const btn = document.createElement('button');
+      btn.id = 'manage-api-key-viewer';
+      btn.className = 'ml-3 px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300';
+      btn.innerHTML = '<i class="fa-solid fa-key mr-2"></i>Klucz API';
+      btn.addEventListener('click', showApiKeyModal);
+      document.querySelector('#presentation-view .flex.items-center.gap-2').appendChild(btn);
+    });
+  });
+</script>
+
+<!-- Reveal.js (lazy loaded by the presentation itself from zip) -->
+</body>
+</html>
